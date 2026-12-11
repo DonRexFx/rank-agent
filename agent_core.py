@@ -26,7 +26,7 @@ def header(title, name, client):
     if client:
         lines.append(f"**Prepared for:** {client}")
     lines.append(f"**Subject:** {name}")
-    return "\n".join(lines) + "\n"
+    return "  \n".join(lines) + "\n"  # two spaces = line break in Markdown
 
 
 def run_audit(url, client="", progress=lambda m: None):
