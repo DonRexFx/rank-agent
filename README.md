@@ -49,3 +49,8 @@ New users sign up and get 3 reports. They request more from the app; approve req
 
 Extra settings: `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the Supabase secret key; keep it on the
 server only). Tables and functions live in the `citable_accounts` migration of the Supabase project.
+
+## Payments (Paystack)
+Set `PAYSTACK_SECRET_KEY`. In the Paystack dashboard set the webhook URL to
+`https://citable-c64u.onrender.com/api/paystack/webhook`. Prices are in `payments.py` (`PACKS`).
+Use the test key first; switch to the live key and set the live webhook URL when ready.

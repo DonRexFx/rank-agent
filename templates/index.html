@@ -169,7 +169,7 @@
     <div class="up">
       <label for="u-wa">WhatsApp number with country code (optional)</label>
       <input id="u-wa" type="tel" autocomplete="tel" placeholder="2348012345678">
-      <p class="hint">You get 3 free reports. We store your name, email and WhatsApp number to run your account. You can delete it at any time.</p>
+      <p class="hint">You get 3 free reports. We store your name, email and WhatsApp number to run your account. You can delete it at any time. Payments are handled by Paystack.</p>
     </div>
     <p class="hint hidden" id="forgot">Forgot your password? Ask the person who runs this site to reset it.</p>
     <button id="a-go" class="primary" type="submit">Create free account</button>
@@ -180,6 +180,11 @@
     <div class="status"><b id="left"></b> <span id="who"></span></div>
     <details id="more">
       <summary>Get more reports</summary>
+      <div id="buy" class="hidden">
+        <label>Buy reports</label>
+        <div id="packs"></div>
+        <p class="hint">Pay securely with Paystack. Reports are added automatically.</p>
+      </div>
       <label for="redeem">Have an access code?</label>
       <input id="redeem" autocapitalize="characters" autocomplete="off" placeholder="CTB-XXXX-XXXX-XXXX">
       <button class="primary" id="redeem-go" type="button">Redeem code</button>
@@ -262,7 +267,7 @@
   </div>
   <section id="about">
     <h2>What is {{ brand }}?</h2>
-    <p>{{ brand }} is a web tool for small businesses and the people who help them. It looks at how easy a business is to find online, explains what is missing in plain language, and writes the text and code needed to improve it. Create a free account to get 3 reports. After that, you can request an access code for more.</p>
+    <p>{{ brand }} is a web tool for small businesses and the people who help them. It looks at how easy a business is to find online, explains what is missing in plain language, and writes the text and code needed to improve it. Create a free account to get 3 reports. After that, you can buy more reports online or redeem an access code.</p>
     <h2>How does the launch plan help a new business?</h2>
     <p>If you do not have a website yet, start with Launch. Describe what you sell and where you are. The plan covers setting up your Google Business Profile, the first pages to build, text you can paste, questions customers ask, collecting honest reviews and a calendar for your first 30 days. Check every item marked for confirmation before you use it.</p>
     <h2>How does the website check work?</h2>
@@ -327,6 +332,32 @@
       if (!u.credits) $("more").open = true;
     }).catch(function () { $("auth").classList.remove("hidden"); $("a-msg").textContent = "Network error. Refresh the page."; });
   }
+  fetch("/api/packs").then(function (r) { return r.json(); }).then(function (j) {
+    (j.packs || []).forEach(function (p) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "primary";
+      b.textContent = p.label + " \u00b7 \u20a6" + p.naira.toLocaleString("en-NG");
+      b.addEventListener("click", function () {
+        b.disabled = true; note("Opening secure checkout...");
+        post("/api/checkout", { pack: p.id }).then(function (r) { location.href = r.url; },
+          function (x) { b.disabled = false; note(x.message); });
+      });
+      $("packs").appendChild(b);
+      $("buy").classList.remove("hidden");
+    });
+  }).catch(function () {});
+  function showBuy() { $("more").open = true; $("acct").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  // back from Paystack: confirm the payment, then clean the address bar
+  function confirmPayment(ref, tries) {
+    note("Confirming your payment...");
+    post("/api/payment/verify", { reference: ref }).then(function (j) {
+      if (j.status === "paid") { note("Payment received. Your reports have been added."); return refresh(); }
+      if (tries > 0) return setTimeout(function () { confirmPayment(ref, tries - 1); }, 4000);
+      note("Payment not confirmed yet. If you paid, your reports will appear shortly.");
+    }, function (x) { note(x.message); });
+  }
+  var paidRef = new URLSearchParams(location.search).get("reference");
+
   $("t-up").addEventListener("click", function () { setMode("up"); });
   $("t-in").addEventListener("click", function () { setMode("in"); });
   $("auth").addEventListener("submit", function (e) {
@@ -391,7 +422,10 @@
     fetch("/api/start", { method: "POST", headers: headers(), body: JSON.stringify(payload()) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) { refresh(); return fail(res.j.error || "Something went wrong"); }
+        if (!res.ok) {
+          refresh().then(function () { if (res.j.no_credits) showBuy(); });
+          return fail(res.j.error || "Something went wrong");
+        }
         refresh();
         poll(res.j.id);
       })
@@ -461,7 +495,12 @@
     document.body.appendChild(a); a.click(); a.remove();
   });
   setMode("up");
-  refresh(true);
+  refresh(true).then(function () {
+    if (!paidRef || $("acct").classList.contains("hidden")) return;
+    history.replaceState(null, "", location.pathname);
+    $("more").open = true;
+    confirmPayment(paidRef, 4);
+  });
 })();
 </script>
 </body>

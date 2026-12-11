@@ -9,6 +9,7 @@ os.environ["APP_PASSWORD"] = "secret123"
 os.environ["GEMINI_API_KEY"] = "test-key"
 os.environ["SUPABASE_URL"] = "https://db.test"
 os.environ["SUPABASE_SERVICE_KEY"] = "test-db-key"
+os.environ["PAYSTACK_SECRET_KEY"] = "sk_test_fake"
 
 import agent_core  # noqa: E402
 import app as webapp  # noqa: E402
@@ -98,7 +99,7 @@ import uuid
 import accounts
 import db
 
-TABLES = {"accounts": [], "access_codes": [], "code_requests": [], "usage": []}
+TABLES = {"accounts": [], "access_codes": [], "code_requests": [], "usage": [], "payments": []}
 
 
 def _match(table, eq):
@@ -112,6 +113,8 @@ def fake_select(table, columns="*", order=None, limit=500, **eq):
 def fake_insert(table, row):
     row = dict(row)
     row.setdefault("id", len(TABLES[table]) + 1)
+    if table == "payments":
+        row.setdefault("status", "pending")
     if table == "code_requests":
         row.setdefault("status", "pending")
     TABLES[table].append(row)
@@ -147,6 +150,12 @@ def fake_rpc(name, **a):
         if not row["refunded"]:
             row["refunded"] = True
             _match("accounts", {"id": row["account_id"]})[0]["credits"] += 1
+    if name == "complete_payment":
+        for p in _match("payments", {"reference": a["p_reference"], "status": "pending", "amount_kobo": a["p_amount"]}):
+            p["status"] = "paid"
+            _match("accounts", {"id": p["account_id"]})[0]["credits"] += p["credits"]
+            return p["credits"]
+        return 0
     if name == "redeem_code":
         for c in _match("access_codes", {"code_hash": a["p_hash"]}):
             if not c.get("used") and c["account_id"] in (None, a["p_account"]):
@@ -227,6 +236,49 @@ agent_core.generate = fake_generate
 check("research job done", run(user, {"mode": "research", "business": "Bakery in Yaba, Lagos"})["status"] == "done")
 r = post(user, "/api/start", LAUNCH)
 check("no credits -> 402", r.status_code == 402 and credits(user) == 0)
+
+# ---- payments ----
+import hashlib
+import hmac
+import json
+
+import payments
+
+PAID = {}
+
+
+def fake_paystack(method, path, **kw):
+    if path == "/transaction/initialize":
+        PAID[kw["json"]["reference"]] = {"status": "abandoned", "amount": kw["json"]["amount"], "currency": "NGN"}
+        return {"authorization_url": "https://checkout.test/x"}
+    return PAID[path.rsplit("/", 1)[1]]
+
+
+payments.paystack = fake_paystack
+check("packs priced on the server", [p["naira"] for p in get(user, "/api/packs").get_json()["packs"]] == [5000, 35000])
+check("checkout returns Paystack link", post(user, "/api/checkout", {"pack": "ten", "naira": 1}).get_json()["url"].startswith("https://checkout"))
+ref = TABLES["payments"][0]["reference"]
+check("amount in kobo", TABLES["payments"][0]["amount_kobo"] == 3500000)
+check("unpaid gives nothing", post(user, "/api/payment/verify", {"reference": ref}).get_json()["status"] == "pending" and credits(user) == 0)
+check("others cannot check my payment", post(other, "/api/payment/verify", {"reference": ref}).status_code == 404)
+
+
+def hook(signature_key):
+    raw = json.dumps({"event": "charge.success", "data": {"reference": ref}}).encode()
+    sig = hmac.new(signature_key, raw, hashlib.sha512).hexdigest()
+    return client().post("/api/paystack/webhook", data=raw, content_type="application/json",
+                         headers={"x-paystack-signature": sig}, base_url="https://app.test")
+
+
+check("forged webhook refused", hook(b"wrong").status_code == 401)
+PAID[ref].update(status="success", amount=100)
+check("wrong amount gives nothing", hook(b"sk_test_fake").status_code == 200 and credits(user) == 0)
+PAID[ref]["amount"] = 3500000
+check("webhook adds reports", hook(b"sk_test_fake").status_code == 200 and credits(user) == 10)
+hook(b"sk_test_fake")
+post(user, "/api/payment/verify", {"reference": ref})
+check("credited only once", credits(user) == 10)
+TABLES["accounts"][0]["credits"] = 0
 
 # ---- access codes ----
 check("request a code", post(user, "/api/request-code", {"message": "10 please"}).status_code == 200)
