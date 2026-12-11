@@ -28,7 +28,7 @@ Render > New > Blueprint (or Web Service) > pick the repo. Set these environment
 - `GEMINI_API_KEY`: the key from step 1
 - `APP_PASSWORD`: an access code you choose
 - `REPORT_BRAND`: your business name, printed on every report (optional)
-- `GEMINI_MODEL`: optional. Defaults to `gemini-2.5-flash`. If Google retires that name, set the current Flash model name from AI Studio.
+- `GEMINI_MODEL`: optional. Defaults to `gemini-3.5-flash-lite`. If Google retires that name, set the current Flash model name from AI Studio.
 
 If you already deployed, just change the variables (remove `ANTHROPIC_API_KEY`, add the ones above) and Render redeploys when you commit.
 
