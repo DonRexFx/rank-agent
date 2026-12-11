@@ -1,20 +1,24 @@
 """Rank Agent web app: mobile-friendly UI + small JSON API with background jobs (Gemini free tier)."""
-import hmac
+import hashlib
 import os
+import secrets
 import threading
 import time
 import uuid
 from collections import defaultdict, deque
+from datetime import timedelta
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, render_template, request
 
+import accounts
 import agent_core
+import db
 from gemini import GeminiError
 from tools import assert_public_url
 
 app = Flask(__name__)
 
-ACCESS_CODE = os.environ.get("APP_PASSWORD", "")
+ACCESS_CODE = os.environ.get("APP_PASSWORD", "")  # now the admin password
 SITE_URL = "https://citable-c64u.onrender.com"
 MAX_RUNNING = 2            # concurrent jobs (free Gemini tier is rate limited)
 MAX_JOBS_PER_HOUR = 10     # per IP
@@ -23,16 +27,19 @@ JOB_TTL = 60 * 60
 JOBS, LOCK = {}, threading.Lock()
 RECENT = defaultdict(deque)
 
+accounts.ADMIN_PASSWORD = ACCESS_CODE
+app.register_blueprint(accounts.bp)
+app.config.update(
+    # derived from the database key so sessions survive restarts without another setting
+    SECRET_KEY=hashlib.sha256(b"session:" + db.KEY.encode()).digest() if db.KEY else secrets.token_bytes(32),
+    SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30), MAX_CONTENT_LENGTH=64 * 1024)
+
 
 def clean_jobs():
     now = time.time()
     for jid in [j for j, v in JOBS.items() if now - v["created"] > JOB_TTL]:
         JOBS.pop(jid, None)
-
-
-def authorized():
-    sent = request.headers.get("X-Access-Code", "")
-    return bool(ACCESS_CODE) and hmac.compare_digest(sent.encode(), ACCESS_CODE.encode())
 
 
 def norm_url(u):
@@ -67,6 +74,27 @@ def worker(jid, mode, p):
         job["status"], job["error"] = "error", str(e)[:300]
     except Exception as e:
         job["status"], job["error"] = "error", f"Something went wrong ({type(e).__name__}). Please try again."
+    if job["status"] == "error":  # a failed report costs nothing
+        try:
+            db.rpc("refund_credit", p_usage=job["usage"])
+        except db.DbError as e:
+            app.logger.error("refund failed for usage %s: %s", job["usage"], e)
+
+
+@app.before_request
+def guard_api():
+    if request.path.startswith("/api/"):
+        # JSON-only writes: another website cannot send these with the visitor's cookie
+        if request.method == "POST" and not request.is_json:
+            return jsonify(error="Bad request."), 415
+        if not db.configured():
+            return jsonify(error="Server not configured: set SUPABASE_URL and SUPABASE_SERVICE_KEY."), 503
+
+
+@app.errorhandler(db.DbError)
+def database_problem(e):
+    app.logger.error("%s", e)
+    return jsonify(error="Accounts are unavailable for a moment. Please try again."), 503
 
 
 @app.get("/")
@@ -95,29 +123,26 @@ def llms():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "configured": bool(ACCESS_CODE and os.environ.get("GEMINI_API_KEY"))}
+    return {"ok": True, "configured": bool(ACCESS_CODE and db.configured() and os.environ.get("GEMINI_API_KEY"))}
 
 
 @app.post("/api/start")
+@accounts.login_required
 def start():
-    if not ACCESS_CODE:
-        return jsonify(error="Server not configured: set APP_PASSWORD."), 503
     if not os.environ.get("GEMINI_API_KEY"):
         return jsonify(error="Server not configured: set GEMINI_API_KEY."), 503
-    if not authorized():
-        return jsonify(error="Wrong access code."), 401
-
-    ip = (request.headers.get("X-Forwarded-For", request.remote_addr) or "").split(",")[0].strip()
+    user = g.user
     now = time.time()
     with LOCK:
         clean_jobs()
-        q = RECENT[ip]
+        q = RECENT[user["id"]]
         while q and now - q[0] > 3600:
             q.popleft()
         if len(q) >= MAX_JOBS_PER_HOUR:
             return jsonify(error="Hourly limit reached. Try again later."), 429
-        if sum(1 for j in JOBS.values() if j["status"] == "running") >= MAX_RUNNING:
-            return jsonify(error="Server is busy. Try again in a minute."), 429
+        running = [j for j in JOBS.values() if j["status"] == "running"]
+        if len(running) >= MAX_RUNNING or any(j["owner"] == user["id"] for j in running):
+            return jsonify(error="A report is still running. Try again in a minute."), 429
 
         data = request.get_json(silent=True) or {}
         mode = data.get("mode")
@@ -144,8 +169,12 @@ def start():
             return jsonify(error=str(e)), 400
         p["client"] = client
 
+        usage = db.rpc("use_credit", p_account=user["id"], p_mode=mode)
+        if not usage:
+            return jsonify(error="You have no reports left. Open Get more reports above.", no_credits=True), 402
+
         jid = uuid.uuid4().hex
-        JOBS[jid] = {"status": "running", "progress": [], "report": None, "scores": None, "error": None, "created": now}
+        JOBS[jid] = {"owner": user["id"], "usage": usage, "status": "running", "progress": [], "report": None, "scores": None, "error": None, "created": now}
         q.append(now)
 
     threading.Thread(target=worker, args=(jid, mode, p), daemon=True).start()
@@ -153,11 +182,10 @@ def start():
 
 
 @app.get("/api/status/<jid>")
+@accounts.login_required
 def status(jid):
-    if not authorized():
-        return jsonify(error="Wrong access code."), 401
     job = JOBS.get(jid)
-    if not job:
+    if not job or job["owner"] != g.user["id"]:
         return jsonify(error="Job not found or expired."), 404
     return jsonify(status=job["status"], progress=job["progress"][-6:], report=job["report"],
                    scores=job["scores"], error=job["error"])

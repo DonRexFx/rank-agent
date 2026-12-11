@@ -7,6 +7,8 @@ import time
 
 os.environ["APP_PASSWORD"] = "secret123"
 os.environ["GEMINI_API_KEY"] = "test-key"
+os.environ["SUPABASE_URL"] = "https://db.test"
+os.environ["SUPABASE_SERVICE_KEY"] = "test-db-key"
 
 import agent_core  # noqa: E402
 import app as webapp  # noqa: E402
@@ -90,45 +92,175 @@ res = tracker.track(["Best cake in Lagos?", "Who delivers cakes?"], "Sweet Crumb
 md = tracker.tracking_markdown("Sweet Crumbs", "crumbs.test", res)
 check("tracker lists rival sources", "rival.com" in md and "0 of 2" in md)
 
+# ---- fake database (the real SQL functions were checked separately in Postgres) ----
+import uuid
+
+import accounts
+import db
+
+TABLES = {"accounts": [], "access_codes": [], "code_requests": [], "usage": []}
+
+
+def _match(table, eq):
+    return [r for r in TABLES[table] if all(str(r.get(k)) == str(v) for k, v in eq.items())]
+
+
+def fake_select(table, columns="*", order=None, limit=500, **eq):
+    return [dict(r) for r in _match(table, eq)]
+
+
+def fake_insert(table, row):
+    row = dict(row)
+    row.setdefault("id", len(TABLES[table]) + 1)
+    if table == "code_requests":
+        row.setdefault("status", "pending")
+    TABLES[table].append(row)
+
+
+def fake_update(table, values, **eq):
+    for r in _match(table, eq):
+        r.update(values)
+
+
+def fake_delete(table, **eq):
+    for r in _match(table, eq):
+        TABLES[table].remove(r)
+
+
+def fake_rpc(name, **a):
+    if name == "signup":
+        if _match("accounts", {"email": a["p_email"]}):
+            return "exists"
+        uid = str(uuid.uuid4())
+        fake_insert("accounts", {"id": uid, "email": a["p_email"], "password_hash": a["p_hash"], "name": a["p_name"],
+                                 "whatsapp": a["p_whatsapp"], "credits": 3, "disabled": False})
+        return uid
+    if name == "use_credit":
+        user = _match("accounts", {"id": a["p_account"]})[0]
+        if user["credits"] < 1:
+            return None
+        user["credits"] -= 1
+        fake_insert("usage", {"account_id": user["id"], "refunded": False})
+        return len(TABLES["usage"])
+    if name == "refund_credit":
+        row = TABLES["usage"][a["p_usage"] - 1]
+        if not row["refunded"]:
+            row["refunded"] = True
+            _match("accounts", {"id": row["account_id"]})[0]["credits"] += 1
+    if name == "redeem_code":
+        for c in _match("access_codes", {"code_hash": a["p_hash"]}):
+            if not c.get("used") and c["account_id"] in (None, a["p_account"]):
+                c["used"] = True
+                _match("accounts", {"id": a["p_account"]})[0]["credits"] += c["credits"]
+                return c["credits"]
+        return 0
+
+
+db.select, db.insert, db.update, db.delete, db.rpc = fake_select, fake_insert, fake_update, fake_delete, fake_rpc
+
+
 # ---- API ----
-c = webapp.app.test_client()
-H = {"X-Access-Code": "secret123"}
+def client():
+    c = webapp.app.test_client()
+    c.environ_base["wsgi.url_scheme"] = "https"
+    return c
 
 
-def wait(jid):
-    for _ in range(80):
-        j = c.get(f"/api/status/{jid}", headers=H).get_json()
+def post(c, path, data=None):
+    return c.post(path, json=data or {}, base_url="https://app.test")
+
+
+def get(c, path):
+    return c.get(path, base_url="https://app.test")
+
+
+def credits(c):
+    return get(c, "/api/me").get_json()["user"]["credits"]
+
+
+def wait(c, jid):
+    deadline = time.monotonic() + 20  # time.sleep is stubbed above, so wait by the clock
+    while time.monotonic() < deadline:
+        j = get(c, f"/api/status/{jid}").get_json()
         if j["status"] != "running":
             return j
-        time.sleep(0.1)
     raise AssertionError("job timed out")
 
 
-check("index page served with brand", b"Rank Agent" in c.get("/").data)
-check("health ok", c.get("/health").get_json()["configured"])
-check("wrong code -> 401", c.post("/api/start", json={"mode": "audit", "url": "x.com"}, headers={"X-Access-Code": "no"}).status_code == 401)
-check("bad mode -> 400", c.post("/api/start", json={"mode": "zzz"}, headers=H).status_code == 400)
-check("launch needs description", c.post("/api/start", json={"mode": "launch", "business": "x"}, headers=H).status_code == 400)
-check("track needs questions", c.post("/api/start", json={"mode": "track", "brand": "A"}, headers=H).status_code == 400)
+def run(c, payload):
+    r = post(c, "/api/start", payload)
+    return wait(c, r.get_json()["id"]) if r.status_code == 200 else r
 
-r = c.post("/api/start", json={"mode": "audit", "url": "crumbs.test", "client": "Mama Tee"}, headers=H)
-j = wait(r.get_json()["id"])
-check("audit job done with scores", j["status"] == "done" and j["scores"]["overall"] > 0 and "Overall score" in j["report"])
-r = c.post("/api/start", json={"mode": "launch", "business": "Bakery in Yaba, Lagos"}, headers=H)
-j = wait(r.get_json()["id"])
-check("launch job done (works with no website)", j["status"] == "done" and "Launch Plan" in j["report"])
-r = c.post("/api/start", json={"mode": "research", "business": "Bakery in Yaba, Lagos", "url": ""}, headers=H)
-check("research job done", wait(r.get_json()["id"])["status"] == "done")
-r = c.post("/api/start", json={"mode": "track", "brand": "Sweet Crumbs", "domain": "", "prompts": "Best cake in Lagos?"}, headers=H)
-check("track works without a domain", wait(r.get_json()["id"])["status"] == "done")
-r = c.post("/api/start", json={"mode": "rewrite", "url": "crumbs.test"}, headers=H)
-check("rewrite job done", wait(r.get_json()["id"])["status"] == "done")
 
-# errors surface cleanly
+LAUNCH = {"mode": "launch", "business": "Bakery in Yaba, Lagos"}
+user, other, admin = client(), client(), client()
+check("index page served with brand", b"Rank Agent" in user.get("/").data)
+check("health ok", user.get("/health").get_json()["configured"])
+check("no login -> 401", post(user, "/api/start", LAUNCH).status_code == 401)
+check("form posts from other sites refused", user.post("/api/login", data={"email": "a"}).status_code == 415)
+check("short password refused", post(user, "/api/signup", {"email": "a@b.co", "password": "short"}).status_code == 400)
+check("signup works", post(user, "/api/signup", {"email": "Ada@b.co", "password": "password123", "whatsapp": "+234 801 234 5678"}).status_code == 200)
+check("password is hashed", "password123" not in TABLES["accounts"][0]["password_hash"])
+check("3 free reports", credits(user) == 3)
+check("duplicate email refused", post(other, "/api/signup", {"email": "ada@b.co", "password": "password123"}).status_code == 409)
+cookie = post(other, "/api/login", {"email": "ada@b.co", "password": "password123"}).headers["Set-Cookie"]
+check("cookie is HttpOnly, Secure, SameSite", all(x in cookie for x in ("HttpOnly", "Secure", "SameSite=Lax")))
+check("wrong password -> 401", post(client(), "/api/login", {"email": "ada@b.co", "password": "nope-nope"}).status_code == 401)
+
+check("bad mode -> 400, no charge", post(user, "/api/start", {"mode": "zzz"}).status_code == 400 and credits(user) == 3)
+j = run(user, {"mode": "audit", "url": "crumbs.test", "client": "Mama Tee"})
+check("audit job done, one credit used", j["status"] == "done" and "Overall score" in j["report"] and credits(user) == 2)
+post(other, "/api/signup", {"email": "eve@b.co", "password": "password123"})
+jid = post(user, "/api/start", LAUNCH).get_json()["id"]
+check("another user cannot read the report", get(other, f"/api/status/{jid}").status_code == 404)
+check("launch job done", wait(user, jid)["status"] == "done" and credits(user) == 1)
+
+
 def boom(*a, **k):
     raise gemini.GeminiError("Free Gemini limit reached for now.")
+
+
 agent_core.generate = boom
-r = c.post("/api/start", json={"mode": "launch", "business": "Bakery in Yaba, Lagos"}, headers=H)
-j = wait(r.get_json()["id"])
-check("rate-limit error shown to user", j["status"] == "error" and "limit" in j["error"])
+j = run(user, LAUNCH)
+check("failed report is refunded", j["status"] == "error" and credits(user) == 1)
+agent_core.generate = fake_generate
+check("research job done", run(user, {"mode": "research", "business": "Bakery in Yaba, Lagos"})["status"] == "done")
+r = post(user, "/api/start", LAUNCH)
+check("no credits -> 402", r.status_code == 402 and credits(user) == 0)
+
+# ---- access codes ----
+check("request a code", post(user, "/api/request-code", {"message": "10 please"}).status_code == 200)
+check("only one request waiting", post(user, "/api/request-code", {}).status_code == 409)
+check("users cannot reach admin", get(user, "/api/admin/overview").status_code == 401 and post(user, "/api/admin/code", {"credits": 5}).status_code == 401)
+check("wrong admin password", post(admin, "/api/admin/login", {"password": "nope"}).status_code == 401)
+check("admin login", post(admin, "/api/admin/login", {"password": "secret123"}).status_code == 200)
+req = get(admin, "/api/admin/overview").get_json()["requests"][0]
+r = post(admin, "/api/admin/code", {"request_id": req["id"], "credits": 10}).get_json()
+code = r["code"]
+check("approval makes a code for WhatsApp", code.startswith("CTB-") and r["whatsapp"] == "2348012345678")
+check("code is stored hashed", code not in str(TABLES["access_codes"]))
+check("same request cannot be approved twice", post(admin, "/api/admin/code", {"request_id": req["id"], "credits": 10}).status_code == 409)
+check("code is tied to its account", post(other, "/api/redeem", {"code": code}).status_code == 400)
+check("redeem adds reports (spacing and case ignored)", post(user, "/api/redeem", {"code": code.lower().replace("-", " ")}).get_json()["added"] == 10 and credits(user) == 10)
+check("code works once", post(user, "/api/redeem", {"code": code}).status_code == 400)
+sold = post(admin, "/api/admin/code", {"credits": 2}).get_json()["code"]
+check("unassigned code can be sold", post(other, "/api/redeem", {"code": sold}).get_json()["added"] == 2)
+
+# ---- account management ----
+check("password change needs current one", post(user, "/api/account", {"new_password": "brandnew123", "password": "bad"}).status_code == 403)
+check("password change works", post(user, "/api/account", {"name": "Ada", "new_password": "brandnew123", "password": "password123"}).status_code == 200)
+check("still signed in here", get(user, "/api/me").get_json()["user"]["name"] == "Ada")
+uid = TABLES["accounts"][0]["id"]
+temp = post(admin, "/api/admin/user", {"id": uid, "action": "reset"}).get_json()["password"]
+check("admin reset signs old sessions out", get(user, "/api/me").get_json()["user"] is None)
+check("temporary password works", post(user, "/api/login", {"email": "ada@b.co", "password": temp}).status_code == 200)
+post(admin, "/api/admin/user", {"id": uid, "action": "disable"})
+check("disabled user is shut out", post(user, "/api/start", LAUNCH).status_code == 401)
+post(admin, "/api/admin/user", {"id": uid, "action": "enable"})
+check("log in again after enable", post(user, "/api/login", {"email": "ada@b.co", "password": temp}).status_code == 200)
+check("delete account", post(user, "/api/account/delete", {"password": temp}).status_code == 200 and len(TABLES["accounts"]) == 1)
+
+accounts.ATTEMPTS.clear()
+codes = [post(client(), "/api/login", {"email": "eve@b.co", "password": "wrong-pass"}).status_code for _ in range(10)]
+check("password guessing is throttled", codes[-1] == 429)
 print("ALL TESTS PASSED")

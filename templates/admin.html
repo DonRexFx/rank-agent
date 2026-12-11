@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Citable admin</title>
+<style>
+  :root{color-scheme:light dark}
+  body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px}
+  .card{border:1px solid #8884;border-radius:12px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere}
+  input,button{font:inherit;min-height:44px;border-radius:10px;border:1px solid #8886;padding:8px 12px}
+  input{width:100%;box-sizing:border-box;margin-bottom:8px}
+  button{margin:0 6px 6px 0}
+  .main{background:#0f766e;color:#fff;border:0}
+  .hidden{display:none}
+  small{opacity:.7}
+  #result{border-color:#0f766e}
+</style>
+</head>
+<body>
+<h1>Admin</h1>
+<form id="login" class="card hidden">
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Admin password">
+  <button class="main">Log in</button>
+</form>
+<p id="msg" role="alert"></p>
+<div id="app" class="hidden">
+  <div id="result" class="card hidden"></div>
+  <h2>Requests</h2><div id="requests"></div>
+  <h2>Sell a code</h2>
+  <div class="card">
+    <input id="n" type="number" min="1" max="1000" value="10" aria-label="Number of reports">
+    <button class="main" id="make">Create code</button>
+  </div>
+  <h2>Users</h2><input id="find" placeholder="Search email or name"><div id="users"></div>
+  <button id="bye">Log out</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, users = [];
+  function el(tag, text, parent) { var e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+  function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
+  function call(url, data) {
+    var o = data ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {};
+    return fetch(url, o).then(function (r) { return r.json().then(function (j) {
+      if (r.status === 401) showLogin();
+      if (!r.ok) { var e = new Error(j.error || "Something went wrong"); e.status = r.status; throw e; }
+      return j; }); });
+  }
+  function fail(x) { $("msg").textContent = x.message; }
+  function box() { var b = $("result"); b.innerHTML = ""; b.classList.remove("hidden"); return b; }
+  function showCode(j, n) {
+    var b = box();
+    el("div", "Code for " + n + " reports. Copy it now, it is not shown again:", b);
+    el("h2", j.code, b);
+    var text = "Your Citable access code is " + j.code + " (" + n + " reports). Log in, open \"Get more reports\" and redeem it.";
+    var a = el("a", "Send on WhatsApp", b);
+    a.href = "https://wa.me/" + (j.whatsapp || "") + "?text=" + encodeURIComponent(text); a.target = "_blank"; a.rel = "noopener";
+    b.scrollIntoView();
+  }
+  function make(n, requestId) {
+    call("/api/admin/code", { credits: n, request_id: requestId }).then(function (j) { showCode(j, n); load(); }, fail);
+  }
+  function drawUsers() {
+    var q = $("find").value.toLowerCase(); $("users").innerHTML = "";
+    users.filter(function (u) { return (u.email + " " + u.name).toLowerCase().indexOf(q) > -1; }).forEach(function (u) {
+      var c = el("div", "", $("users")); c.className = "card";
+      el("div", (u.name || "(no name)") + " · " + u.email, c);
+      el("small", u.credits + " reports left" + (u.whatsapp ? " · " + u.whatsapp : "") + (u.disabled ? " · DISABLED" : ""), c);
+      el("br", "", c);
+      el("button", u.disabled ? "Enable" : "Disable", c).onclick = function () {
+        call("/api/admin/user", { id: u.id, action: u.disabled ? "enable" : "disable" }).then(load, fail); };
+      el("button", "Reset password", c).onclick = function () {
+        if (!confirm("Reset the password for " + u.email + "?")) return;
+        call("/api/admin/user", { id: u.id, action: "reset" }).then(function (j) {
+          var b = box(); el("div", "Temporary password for " + u.email + ":", b); el("h2", j.password, b); b.scrollIntoView(); }, fail); };
+    });
+  }
+  function load() {
+    return call("/api/admin/overview").then(function (j) {
+      $("login").classList.add("hidden"); $("app").classList.remove("hidden"); $("msg").textContent = "";
+      $("requests").innerHTML = "";
+      if (!j.requests.length) el("p", "No requests waiting.", $("requests"));
+      j.requests.forEach(function (r) {
+        var c = el("div", "", $("requests")); c.className = "card";
+        el("div", (r.name || "(no name)") + " · " + r.email, c);
+        el("small", r.message || "(no message)", c);
+        var n = el("input", "", c); n.type = "number"; n.min = 1; n.max = 1000; n.value = 10;
+        var ok = el("button", "Approve and make code", c); ok.className = "main";
+        ok.onclick = function () { ok.disabled = true; make(+n.value, r.id); };
+        el("button", "Decline", c).onclick = function () { call("/api/admin/decline", { request_id: r.id }).then(load, fail); };
+      });
+      users = j.users; drawUsers();
+    }, function (x) { if (x.status !== 401) fail(x); });
+  }
+  $("login").addEventListener("submit", function (e) {
+    e.preventDefault();
+    call("/api/admin/login", { password: $("pw").value }).then(function () { $("pw").value = ""; return load(); }, fail);
+  });
+  $("make").onclick = function () { make(+$("n").value, null); };
+  $("find").oninput = drawUsers;
+  $("bye").onclick = function () { call("/api/admin/logout", {}).then(function () { location.reload(); }, fail); };
+  load();
+})();
+</script>
+</body>
+</html>
