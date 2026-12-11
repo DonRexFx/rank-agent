@@ -112,9 +112,9 @@ Use Google Search to ground this in what is real today. Deliver with ## headings
 4. Content plan: 8 pages or posts, each with target query, title, 4-bullet outline, schema to add
 5. Quick wins for the next 14 days
 Mark anything you could not verify."""
-    res = generate(prompt, system=SYSTEM, search=True, max_tokens=8192)
+    res = generate(prompt, system=SYSTEM, search=True, max_tokens=8192, fallback=True)
     src = _sources_md(res["sources"])
-    return {"report": header("Search Opportunity Report", business, client) + "\n" + res["text"] + src, "scores": None}
+    return {"report": header("Search Opportunity Report", business, client) + _note(res) + "\n" + res["text"] + src, "scores": None}
 
 
 def run_launch(business, client="", progress=lambda m: None):
@@ -129,13 +129,19 @@ Use Google Search to ground local details. Deliver with ## headings:
 5. Reviews and trust: a simple, honest plan to collect real customer reviews
 6. 30-day launch calendar (week by week)
 Use [CONFIRM: ...] for any fact only the owner knows."""
-    res = generate(prompt, system=SYSTEM, search=True, max_tokens=8192)
-    return {"report": header("Launch Plan: Get Found Online", business, client) + "\n" + res["text"] + _sources_md(res["sources"]), "scores": None}
+    res = generate(prompt, system=SYSTEM, search=True, max_tokens=8192, fallback=True)
+    return {"report": header("Launch Plan: Get Found Online", business, client) + _note(res) + "\n" + res["text"] + _sources_md(res["sources"]), "scores": None}
 
 
 def run_track(brand, domain, questions, client="", progress=lambda m: None):
     results = track(questions, brand, domain, progress=progress)
     return {"report": header("AI Visibility Report", brand, client) + "\n" + tracking_markdown(brand, domain, results), "scores": None}
+
+
+def _note(res):
+    if res.get("grounded", True):
+        return ""
+    return "\n> **Note:** written without live web search. Check local listings and competitors before sending to a client.\n"
 
 
 def _sources_md(sources):
