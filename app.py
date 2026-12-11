@@ -13,6 +13,7 @@ from flask import Flask, g, jsonify, render_template, request
 import accounts
 import agent_core
 import db
+import payments
 from gemini import GeminiError
 from tools import assert_public_url
 
@@ -29,6 +30,8 @@ RECENT = defaultdict(deque)
 
 accounts.ADMIN_PASSWORD = ACCESS_CODE
 app.register_blueprint(accounts.bp)
+payments.SITE_URL = SITE_URL
+app.register_blueprint(payments.bp)
 app.config.update(
     # derived from the database key so sessions survive restarts without another setting
     SECRET_KEY=hashlib.sha256(b"session:" + db.KEY.encode()).digest() if db.KEY else secrets.token_bytes(32),
@@ -171,7 +174,7 @@ def start():
 
         usage = db.rpc("use_credit", p_account=user["id"], p_mode=mode)
         if not usage:
-            return jsonify(error="You have no reports left. Open Get more reports above.", no_credits=True), 402
+            return jsonify(error="You have no reports left. Buy more above to continue.", no_credits=True), 402
 
         jid = uuid.uuid4().hex
         JOBS[jid] = {"owner": user["id"], "usage": usage, "status": "running", "progress": [], "report": None, "scores": None, "error": None, "created": now}
