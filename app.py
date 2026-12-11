@@ -15,6 +15,7 @@ from tools import assert_public_url
 app = Flask(__name__)
 
 ACCESS_CODE = os.environ.get("APP_PASSWORD", "")
+SITE_URL = "https://citable-c64u.onrender.com"
 MAX_RUNNING = 2            # concurrent jobs (free Gemini tier is rate limited)
 MAX_JOBS_PER_HOUR = 10     # per IP
 JOB_TTL = 60 * 60
@@ -71,6 +72,25 @@ def worker(jid, mode, p):
 @app.get("/")
 def index():
     return render_template("index.html", brand=agent_core.BRAND)
+
+
+@app.get("/robots.txt")
+def robots():
+    return f"User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: {SITE_URL}/sitemap.xml\n", 200, {"Content-Type": "text/plain"}
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+           f"<url><loc>{SITE_URL}/</loc></url></urlset>")
+    return xml, 200, {"Content-Type": "application/xml"}
+
+
+@app.get("/llms.txt")
+def llms():
+    text = (f"# {agent_core.BRAND}\n\n> Website audits, launch plans and page improvements to help businesses "
+            f"get found on Google and in AI answers.\n\n## Key pages\n\n- [{agent_core.BRAND}]({SITE_URL}/)\n")
+    return text, 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.get("/health")
