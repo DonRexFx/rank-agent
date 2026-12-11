@@ -138,11 +138,13 @@
   .bar i{display:block;height:10px;border-radius:6px;background:var(--code);overflow:hidden}
   .bar i s{display:block;height:100%;background:var(--brand)}
   @media print{
-    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,.card:first-of-type,#about{display:none!important}
+    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,#auth,#acct,#about{display:none!important}
     #out{border:0;padding:0} #report a{color:#000}
   }
   #about{margin-top:24px} #about h2{font-size:1.1rem;margin:1.4em 0 .4em} #about h3{font-size:1rem;margin:1em 0 .2em}
   #about p{margin:0;color:var(--muted)}
+  .ghost[aria-pressed="true"]{border-color:var(--brand);color:var(--brand);font-weight:700}
+  #auth .up label{margin-top:12px}
   details summary{cursor:pointer;color:var(--muted);font-size:.9rem;min-height:32px}
 </style>
 </head>
@@ -151,12 +153,56 @@
   <h1>{{ brand }}: Rank Higher on Google and Get Cited by AI Search</h1>
   <p class="sub">{{ brand }} helps your business get found on Google and in AI answers, with website audits, launch plans and fixes you can copy and paste.</p>
 
-  <div class="card">
-    <label for="code">Access code</label>
-    <input id="code" type="password" autocomplete="current-password" placeholder="Your access code">
+  <form id="auth" class="card hidden" novalidate>
+    <div class="row">
+      <button class="ghost" id="t-up" type="button" aria-pressed="true">Sign up free</button>
+      <button class="ghost" id="t-in" type="button" aria-pressed="false">Log in</button>
+    </div>
+    <div class="up">
+      <label for="u-name">Your name</label>
+      <input id="u-name" autocomplete="name">
+    </div>
+    <label for="u-email">Email</label>
+    <input id="u-email" type="email" autocomplete="email" autocapitalize="none">
+    <label for="u-pass">Password (8 characters or more)</label>
+    <input id="u-pass" type="password" autocomplete="current-password">
+    <div class="up">
+      <label for="u-wa">WhatsApp number with country code (optional)</label>
+      <input id="u-wa" type="tel" autocomplete="tel" placeholder="2348012345678">
+      <p class="hint">You get 3 free reports. We store your name, email and WhatsApp number to run your account. You can delete it at any time.</p>
+    </div>
+    <p class="hint hidden" id="forgot">Forgot your password? Ask the person who runs this site to reset it.</p>
+    <button id="a-go" class="primary" type="submit">Create free account</button>
+    <p class="err" id="a-msg" role="alert"></p>
+  </form>
+
+  <div id="acct" class="card hidden">
+    <div class="status"><b id="left"></b> <span id="who"></span></div>
+    <details id="more">
+      <summary>Get more reports</summary>
+      <label for="redeem">Have an access code?</label>
+      <input id="redeem" autocapitalize="characters" autocomplete="off" placeholder="CTB-XXXX-XXXX-XXXX">
+      <button class="primary" id="redeem-go" type="button">Redeem code</button>
+      <label for="req">Need a code?</label>
+      <input id="req" maxlength="300" placeholder="How many reports do you need?">
+      <button class="primary" id="req-go" type="button">Request more</button>
+    </details>
+    <details>
+      <summary>My account</summary>
+      <label for="e-name">Name</label><input id="e-name">
+      <label for="e-wa">WhatsApp number</label><input id="e-wa" type="tel">
+      <label for="e-new">New password (leave empty to keep)</label><input id="e-new" type="password" autocomplete="new-password">
+      <label for="e-old">Current password (to change password or delete)</label><input id="e-old" type="password" autocomplete="current-password">
+      <button class="primary" id="save" type="button">Save changes</button>
+      <div class="row" style="margin:10px 0 0">
+        <button class="ghost" id="out-btn" type="button">Log out</button>
+        <button class="ghost" id="del" type="button">Delete account</button>
+      </div>
+    </details>
+    <p class="status" id="c-msg" role="status"></p>
   </div>
 
-  <div class="tabs" role="tablist" aria-label="Tools">
+  <div class="tabs hidden" id="tabs" role="tablist" aria-label="Tools">
     <button role="tab" aria-selected="true" data-tab="launch">Launch</button>
     <button role="tab" aria-selected="false" data-tab="audit">Audit</button>
     <button role="tab" aria-selected="false" data-tab="research">Research</button>
@@ -164,7 +210,7 @@
     <button role="tab" aria-selected="false" data-tab="track">Track</button>
   </div>
 
-  <form id="form" class="card" novalidate>
+  <form id="form" class="card hidden" novalidate>
     <div data-for="launch">
       <label for="l-biz">Business (no website yet)</label>
       <textarea id="l-biz" placeholder="Bakery in Yaba, Lagos. Custom cakes, small chops, delivery across the mainland."></textarea>
@@ -216,7 +262,7 @@
   </div>
   <section id="about">
     <h2>What is {{ brand }}?</h2>
-    <p>{{ brand }} is a web tool for small businesses and the people who help them. It looks at how easy a business is to find online, explains what is missing in plain language, and writes the text and code needed to improve it. Access is by invitation: you need an access code to run a report.</p>
+    <p>{{ brand }} is a web tool for small businesses and the people who help them. It looks at how easy a business is to find online, explains what is missing in plain language, and writes the text and code needed to improve it. Create a free account to get 3 reports. After that, you can request an access code for more.</p>
     <h2>How does the launch plan help a new business?</h2>
     <p>If you do not have a website yet, start with Launch. Describe what you sell and where you are. The plan covers setting up your Google Business Profile, the first pages to build, text you can paste, questions customers ask, collecting honest reviews and a calendar for your first 30 days. Check every item marked for confirmation before you use it.</p>
     <h2>How does the website check work?</h2>
@@ -248,8 +294,69 @@
   var LABEL = { launch: "Create launch plan", audit: "Run audit", research: "Run research", rewrite: "Rewrite page", track: "Check AI visibility" };
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
-  $("code").value = store("ra_code") || "";
-  $("code").addEventListener("change", function () { store("ra_code", $("code").value); });
+  store("ra_code", "");  // clear the old shared access code
+  var mode = "up";
+
+  function post(url, data) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Something went wrong"); return j; }); });
+  }
+  function note(m) { $("c-msg").textContent = m; }
+  function setMode(m) {
+    mode = m;
+    $("t-up").setAttribute("aria-pressed", m === "up"); $("t-in").setAttribute("aria-pressed", m === "in");
+    document.querySelectorAll(".up").forEach(function (d) { d.classList.toggle("hidden", m !== "up"); });
+    $("forgot").classList.toggle("hidden", m !== "in");
+    $("a-go").textContent = m === "up" ? "Create free account" : "Log in";
+    $("a-msg").textContent = "";
+  }
+  function refresh(fill) {
+    return fetch("/api/me").then(function (r) { return r.json(); }).then(function (j) {
+      var u = j.user;
+      $("auth").classList.toggle("hidden", !!u);
+      $("acct").classList.toggle("hidden", !u);
+      $("form").classList.toggle("hidden", !u);
+      $("tabs").classList.toggle("hidden", !u);
+      if (j.error) { $("a-msg").textContent = j.error; return; }
+      if (!u) return;
+      $("left").textContent = u.credits + (u.credits === 1 ? " report left" : " reports left");
+      $("who").textContent = "\u00b7 " + u.email;
+      $("req-go").disabled = u.pending_request;
+      $("req-go").textContent = u.pending_request ? "Request sent. Waiting for approval" : "Request more";
+      if (fill) { $("e-name").value = u.name; $("e-wa").value = u.whatsapp; }
+      if (!u.credits) $("more").open = true;
+    }).catch(function () { $("auth").classList.remove("hidden"); $("a-msg").textContent = "Network error. Refresh the page."; });
+  }
+  $("t-up").addEventListener("click", function () { setMode("up"); });
+  $("t-in").addEventListener("click", function () { setMode("in"); });
+  $("auth").addEventListener("submit", function (e) {
+    e.preventDefault();
+    $("a-go").disabled = true;
+    post(mode === "up" ? "/api/signup" : "/api/login",
+         { name: $("u-name").value, email: $("u-email").value, password: $("u-pass").value, whatsapp: $("u-wa").value })
+      .then(function () { $("u-pass").value = ""; return refresh(true); })
+      .catch(function (x) { $("a-msg").textContent = x.message; })
+      .then(function () { $("a-go").disabled = false; });
+  });
+  $("redeem-go").addEventListener("click", function () {
+    post("/api/redeem", { code: $("redeem").value })
+      .then(function (j) { $("redeem").value = ""; note(j.added + " reports added."); refresh(); }, function (x) { note(x.message); });
+  });
+  $("req-go").addEventListener("click", function () {
+    post("/api/request-code", { message: $("req").value })
+      .then(function () { note("Request sent. Your code will be sent to you."); refresh(); }, function (x) { note(x.message); });
+  });
+  $("save").addEventListener("click", function () {
+    post("/api/account", { name: $("e-name").value, whatsapp: $("e-wa").value, new_password: $("e-new").value, password: $("e-old").value })
+      .then(function () { $("e-new").value = $("e-old").value = ""; note("Saved."); refresh(true); }, function (x) { note(x.message); });
+  });
+  $("del").addEventListener("click", function () {
+    if (!confirm("Delete your account and remaining reports? This cannot be undone.")) return;
+    post("/api/account/delete", { password: $("e-old").value })
+      .then(function () { location.reload(); }, function (x) { note(x.message); });
+  });
+  function leave() { location.reload(); }
+  $("out-btn").addEventListener("click", function () { post("/api/logout").then(leave, leave); });
 
   document.querySelectorAll(".tabs button").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -263,7 +370,7 @@
   function status(html) { $("run").classList.remove("hidden"); $("status").innerHTML = html; }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
   function fail(msg) { clearInterval(timer); $("go").disabled = false; status('<span class="err">' + esc(msg) + "</span>"); }
-  function headers() { return { "Content-Type": "application/json", "X-Access-Code": $("code").value }; }
+  function headers() { return { "Content-Type": "application/json" }; }
 
   function payload() {
     var c = $("client").value, p;
@@ -278,14 +385,14 @@
 
   $("form").addEventListener("submit", function (e) {
     e.preventDefault();
-    store("ra_code", $("code").value);
     $("out").classList.add("hidden");
     $("go").disabled = true;
     status('<span class="spin"></span>Starting...');
     fetch("/api/start", { method: "POST", headers: headers(), body: JSON.stringify(payload()) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) return fail(res.j.error || "Something went wrong");
+        if (!res.ok) { refresh(); return fail(res.j.error || "Something went wrong"); }
+        refresh();
         poll(res.j.id);
       })
       .catch(function () { fail("Network error. Check your connection and try again."); });
@@ -306,6 +413,7 @@
             status('<span class="spin"></span><b>Working.</b> ' + esc(last) + "<br>Keep this page open.");
           } else if (j.status === "error") {
             fail(j.error || "The run failed.");
+            refresh();
           } else {
             clearInterval(timer);
             $("go").disabled = false;
@@ -352,6 +460,8 @@
     a.download = "rank-agent-" + tab + ".md";
     document.body.appendChild(a); a.click(); a.remove();
   });
+  setMode("up");
+  refresh(true);
 })();
 </script>
 </body>

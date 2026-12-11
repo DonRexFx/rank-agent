@@ -42,3 +42,10 @@ export GEMINI_API_KEY=... APP_PASSWORD=choose-a-code
 python app.py          # http://localhost:5000
 python test_app.py     # offline tests, no key needed
 ```
+
+## Accounts and access codes
+New users sign up and get 3 reports. They request more from the app; approve requests at `/admin`
+(password: `APP_PASSWORD`), which creates a single-use code to send them.
+
+Extra settings: `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the Supabase secret key; keep it on the
+server only). Tables and functions live in the `citable_accounts` migration of the Supabase project.
