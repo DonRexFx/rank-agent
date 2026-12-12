@@ -3,6 +3,7 @@
 New users get 3 free reports. To get more they send a request; the admin approves it, which creates a
 single-use access code tied to that account. The admin password is the APP_PASSWORD setting."""
 import hashlib
+import os
 import hmac
 import re
 import secrets
@@ -13,6 +14,8 @@ from functools import wraps
 
 from flask import Blueprint, g, jsonify, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import requests
 
 import db
 
@@ -172,12 +175,29 @@ def me():
     return jsonify(user=public(user) if user else None)
 
 
+def whatsapp_alert(message):
+    """Ping the owner on WhatsApp through CallMeBot. Never raises; alerts are best-effort."""
+    phone = os.environ.get("CALLMEBOT_PHONE", "").strip().lstrip("+")
+    key = os.environ.get("CALLMEBOT_APIKEY", "").strip()
+    if not phone or not key:
+        return
+
+    def send():
+        try:
+            requests.get("https://api.callmebot.com/whatsapp.php",
+                         params={"phone": phone, "text": message, "apikey": key}, timeout=15)
+        except requests.RequestException:
+            pass
+    threading.Thread(target=send, daemon=True).start()
+
+
 @bp.post("/api/request-code")
 @login_required
 def request_code():
     if db.select("code_requests", "id", account_id=g.user["id"], status="pending"):
         return err("You already have a request waiting.", 409)
     db.insert("code_requests", {"account_id": g.user["id"], "message": text(body(), "message", 300)})
+    whatsapp_alert("Citable: new code request waiting. Approve it at https://citable-c64u.onrender.com/admin")
     return jsonify(ok=True)
 
 
