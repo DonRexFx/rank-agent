@@ -54,3 +54,8 @@ server only). Tables and functions live in the `citable_accounts` migration of t
 Set `PAYSTACK_SECRET_KEY`. In the Paystack dashboard set the webhook URL to
 `https://citable-c64u.onrender.com/api/paystack/webhook`. Prices are in `payments.py` (`PACKS`).
 Use the test key first; switch to the live key and set the live webhook URL when ready.
+
+## WhatsApp alert for code requests
+Optional. Set `CALLMEBOT_PHONE` (your number with country code, digits only, e.g. 2348012345678) and
+`CALLMEBOT_APIKEY` (the key CallMeBot sends you after you message its bot). When a user requests a code,
+you get a WhatsApp message with a link to `/admin`. The message carries no user details. Failures are ignored.

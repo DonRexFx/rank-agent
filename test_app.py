@@ -281,7 +281,20 @@ check("credited only once", credits(user) == 10)
 TABLES["accounts"][0]["credits"] = 0
 
 # ---- access codes ----
+import accounts as _acc
+_sent = []
+class _R:  # fake CallMeBot
+    @staticmethod
+    def get(url, params=None, timeout=None):
+        _sent.append((url, params))
+os.environ["CALLMEBOT_PHONE"] = "+2348000000000"; os.environ["CALLMEBOT_APIKEY"] = "k123"
+_real_requests = _acc.requests; _acc.requests = type("M", (), {"get": _R.get, "RequestException": Exception})
 check("request a code", post(user, "/api/request-code", {"message": "10 please"}).status_code == 200)
+time.sleep(0) ; import threading as _t
+for _th in _t.enumerate():
+    if _th is not _t.current_thread() and _th.daemon: _th.join(2)
+check("whatsapp alert sent without user details", len(_sent) == 1 and _sent[0][1]["phone"] == "2348000000000" and "admin" in _sent[0][1]["text"] and "10 please" not in _sent[0][1]["text"])
+_acc.requests = _real_requests
 check("only one request waiting", post(user, "/api/request-code", {}).status_code == 409)
 check("users cannot reach admin", get(user, "/api/admin/overview").status_code == 401 and post(user, "/api/admin/code", {"credits": 5}).status_code == 401)
 check("wrong admin password", post(admin, "/api/admin/login", {"password": "nope"}).status_code == 401)
