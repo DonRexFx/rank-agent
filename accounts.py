@@ -169,9 +169,20 @@ def logout():
     return jsonify(ok=True)
 
 
+def reclaim(account_id):
+    """Give back credits for reports that were lost when the server restarted."""
+    try:
+        return db.rpc("reclaim_lost", p_account=account_id)
+    except db.DbError as e:
+        print(f"reclaim failed: {e}", flush=True)
+        return 0
+
+
 @bp.get("/api/me")
 def me():
     user = current_user()
+    if user and reclaim(user["id"]):
+        user = current_user()
     return jsonify(user=public(user) if user else None)
 
 

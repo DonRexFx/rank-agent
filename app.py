@@ -13,6 +13,7 @@ from flask import Flask, g, jsonify, render_template, request
 import accounts
 import agent_core
 import db
+import legal
 import payments
 from gemini import GeminiError
 from tools import assert_public_url
@@ -32,6 +33,7 @@ accounts.ADMIN_PASSWORD = ACCESS_CODE
 app.register_blueprint(accounts.bp)
 payments.SITE_URL = SITE_URL
 app.register_blueprint(payments.bp)
+app.register_blueprint(legal.bp)
 app.config.update(
     # derived from the database key so sessions survive restarts without another setting
     SECRET_KEY=hashlib.sha256(b"session:" + db.KEY.encode()).digest() if db.KEY else secrets.token_bytes(32),
@@ -43,6 +45,45 @@ def clean_jobs():
     now = time.time()
     for jid in [j for j, v in JOBS.items() if now - v["created"] > JOB_TTL]:
         JOBS.pop(jid, None)
+
+
+def track_usage(usage, running):
+    """Tell the database a report is still waiting (True) or has been delivered (False)."""
+    try:
+        db.rpc("track_usage", p_usage=usage, p_running=running)
+        return True
+    except db.DbError as e:
+        app.logger.error("tracking failed for usage %s: %s", usage, e)
+        return False
+
+
+def heartbeat():
+    """Keep undelivered reports marked as alive. If this server stops, the marks go stale and
+    the credits are given back the next time the user opens the site."""
+    with LOCK:
+        clean_jobs()
+        jobs = [j for j in JOBS.values() if j["status"] != "error" and not j.get("settled")]
+    for job in jobs:
+        with TRACK:  # so a mark is never re-added just after the report was delivered
+            if job.get("settled"):
+                continue
+            if job.get("delivered"):  # the earlier attempt to record delivery failed
+                job["settled"] = track_usage(job["usage"], False)
+            else:
+                track_usage(job["usage"], True)
+
+
+def heartbeat_loop():
+    while True:
+        time.sleep(30)
+        try:
+            heartbeat()
+        except Exception as e:
+            app.logger.error("heartbeat: %s", e)
+
+
+BEAT = []  # holds the one heartbeat thread
+TRACK = threading.Lock()
 
 
 def norm_url(u):
@@ -113,7 +154,7 @@ def robots():
 @app.get("/sitemap.xml")
 def sitemap():
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-           f"<url><loc>{SITE_URL}/</loc></url></urlset>")
+           + "".join(f"<url><loc>{SITE_URL}/{p}</loc></url>" for p in ["", *legal.PAGES]) + "</urlset>")
     return xml, 200, {"Content-Type": "application/xml"}
 
 
@@ -172,6 +213,7 @@ def start():
             return jsonify(error=str(e)), 400
         p["client"] = client
 
+        accounts.reclaim(user["id"])
         usage = db.rpc("use_credit", p_account=user["id"], p_mode=mode)
         if not usage:
             return jsonify(error="You have no reports left. Buy more above to continue.", no_credits=True), 402
@@ -179,6 +221,10 @@ def start():
         jid = uuid.uuid4().hex
         JOBS[jid] = {"owner": user["id"], "usage": usage, "status": "running", "progress": [], "report": None, "scores": None, "error": None, "created": now}
         q.append(now)
+        track_usage(usage, True)
+        if not BEAT:
+            BEAT.append(threading.Thread(target=heartbeat_loop, daemon=True))
+            BEAT[0].start()
 
     threading.Thread(target=worker, args=(jid, mode, p), daemon=True).start()
     return jsonify(id=jid)
@@ -189,8 +235,14 @@ def start():
 def status(jid):
     job = JOBS.get(jid)
     if not job or job["owner"] != g.user["id"]:
-        return jsonify(error="Job not found or expired."), 404
-    return jsonify(status=job["status"], progress=job["progress"][-6:], report=job["report"],
+        return jsonify(error="This report is no longer available. If you never received it, your credit "
+                             "will be returned in a few minutes. Refresh the page to check."), 404
+    state = job["status"]  # read once: the report can finish while this request is being answered
+    if state == "done" and not job.get("settled"):
+        with TRACK:
+            job["delivered"] = True
+            job["settled"] = track_usage(job["usage"], False)
+    return jsonify(status=state, progress=job["progress"][-6:], report=job["report"],
                    scores=job["scores"], error=job["error"])
 
 

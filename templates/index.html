@@ -105,6 +105,7 @@
        border:1px solid var(--line);border-radius:10px;padding:11px 12px}
   textarea{min-height:110px;resize:vertical}
   input:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:1px}
+  .hint a,footer a{color:var(--brand)}
   .hint{color:var(--muted);font-size:.82rem;margin:4px 0 0}
   .primary{width:100%;margin-top:14px;min-height:48px;border:0;border-radius:12px;background:var(--brand);
        color:var(--brand-ink);font:inherit;font-weight:700}
@@ -138,7 +139,7 @@
   .bar i{display:block;height:10px;border-radius:6px;background:var(--code);overflow:hidden}
   .bar i s{display:block;height:100%;background:var(--brand)}
   @media print{
-    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,#auth,#acct,#about{display:none!important}
+    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,#auth,#acct,#about,footer{display:none!important}
     #out{border:0;padding:0} #report a{color:#000}
   }
   #about{margin-top:24px} #about h2{font-size:1.1rem;margin:1.4em 0 .4em} #about h3{font-size:1rem;margin:1em 0 .2em}
@@ -169,9 +170,9 @@
     <div class="up">
       <label for="u-wa">WhatsApp number with country code (optional)</label>
       <input id="u-wa" type="tel" autocomplete="tel" placeholder="2348012345678">
-      <p class="hint">You get 3 free reports. We store your name, email and WhatsApp number to run your account. You can delete it at any time. Payments are handled by Paystack.</p>
+      <p class="hint">You get 3 free reports. We store your name, email and WhatsApp number to run your account. You can delete it at any time. Payments are handled by Paystack. By signing up you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
     </div>
-    <p class="hint hidden" id="forgot">Forgot your password? Ask the person who runs this site to reset it.</p>
+    <p class="hint hidden" id="forgot">Forgot your password? <a href="/contact">Contact us</a> to reset it.</p>
     <button id="a-go" class="primary" type="submit">Create free account</button>
     <p class="err" id="a-msg" role="alert"></p>
   </form>
@@ -183,7 +184,7 @@
       <div id="buy" class="hidden">
         <label>Buy reports</label>
         <div id="packs"></div>
-        <p class="hint">Pay securely with Paystack. Reports are added automatically.</p>
+        <p class="hint">Pay securely with Paystack. Reports are added automatically. See our <a href="/refunds">Refund Policy</a>.</p>
       </div>
       <label for="redeem">Have an access code?</label>
       <input id="redeem" autocapitalize="characters" autocomplete="off" placeholder="CTB-XXXX-XXXX-XXXX">
@@ -288,6 +289,7 @@
     <h3>Does {{ brand }} guarantee a ranking?</h3>
     <p>No. Search engines and AI tools decide what they show. {{ brand }} helps you fix the things you control.</p>
   </section>
+  <footer class="hint"><a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a> &middot; <a href="/refunds">Refunds</a> &middot; <a href="/contact">Contact</a></footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
