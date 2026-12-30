@@ -28,6 +28,7 @@
 <div id="app" class="hidden">
   <div id="result" class="card hidden"></div>
   <h2>Requests</h2><div id="requests"></div>
+  <h2>Track interest</h2><div id="interest" class="card"></div>
   <h2>Sell a code</h2>
   <div class="card">
     <input id="n" type="number" min="1" max="1000" value="10" aria-label="Number of reports">
@@ -90,6 +91,11 @@
         var ok = el("button", "Approve and make code", c); ok.className = "main";
         ok.onclick = function () { ok.disabled = true; make(+n.value, r.id); };
         el("button", "Decline", c).onclick = function () { call("/api/admin/decline", { request_id: r.id }).then(load, fail); };
+      });
+      $("interest").innerHTML = "";
+      if (!j.track_interest.length) el("div", "No taps yet.", $("interest"));
+      j.track_interest.forEach(function (w) {
+        el("div", "Week of " + w.week + ": " + w.clicks + " taps from " + w.people + (w.people === 1 ? " person" : " people"), $("interest"));
       });
       users = j.users; drawUsers();
     }, function (x) { if (x.status !== 401) fail(x); });

@@ -99,7 +99,7 @@ import uuid
 import accounts
 import db
 
-TABLES = {"accounts": [], "access_codes": [], "code_requests": [], "usage": [], "payments": []}
+TABLES = {"accounts": [], "access_codes": [], "code_requests": [], "usage": [], "payments": [], "track_clicks": []}
 
 
 def _match(table, eq):
@@ -161,6 +161,8 @@ def fake_rpc(name, **a):
             r["refunded"], r["heartbeat"] = True, None
             _match("accounts", {"id": r["account_id"]})[0]["credits"] += 1
         return len(lost)
+    if name == "track_interest":
+        return [{"week": "2026-12-28", "clicks": len(TABLES["track_clicks"]), "people": 1}]
     if name == "complete_payment":
         for p in _match("payments", {"reference": a["p_reference"], "status": "pending", "amount_kobo": a["p_amount"]}):
             p["status"] = "paid"
@@ -264,6 +266,16 @@ for p in ("terms", "privacy", "refunds", "contact"):
     check(f"/{p} page loads", get(lost, f"/{p}").status_code == 200)
 
 post(lost, "/api/account/delete", {"password": "password123"})
+
+# ---- Track is coming soon ----
+fan = client()
+post(fan, "/api/signup", {"email": "fan@test.io", "password": "password123"})
+r = post(fan, "/api/start", {"mode": "track", "brand": "Acme", "prompts": "best cake?"})
+check("track is closed and costs nothing", r.status_code == 400 and credits(fan) == 3)
+check("tap on Track is counted", post(fan, "/api/track-interest").status_code == 200 and len(TABLES["track_clicks"]) == 1)
+check("tap needs login", post(client(), "/api/track-interest").status_code == 401)
+check("page marks Track as coming soon", b'data-soon="1"' in get(fan, "/").data)
+post(fan, "/api/account/delete", {"password": "password123"})
 
 # ---- payments ----
 import hashlib

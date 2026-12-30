@@ -212,6 +212,15 @@ def request_code():
     return jsonify(ok=True)
 
 
+@bp.post("/api/track-interest")
+@login_required
+def track_interest():
+    """Someone tapped the coming-soon Track tab."""
+    if not too_many(("track-interest", g.user["id"]), limit=10):
+        db.insert("track_clicks", {"account_id": g.user["id"]})
+    return jsonify(ok=True)
+
+
 @bp.post("/api/redeem")
 @login_required
 def redeem():
@@ -289,7 +298,12 @@ def overview():
     for r in requests_:
         user = by_id.get(r["account_id"]) or (db.select("accounts", PUBLIC_FIELDS, id=r["account_id"]) or [{}])[0]
         r.update(email=user.get("email", ""), name=user.get("name", ""), whatsapp=user.get("whatsapp", ""))
-    return jsonify(users=users, requests=requests_)
+    try:
+        interest = db.rpc("track_interest") or []
+    except db.DbError as e:
+        print(f"track interest: {e}", flush=True)
+        interest = []
+    return jsonify(users=users, requests=requests_, track_interest=interest)
 
 
 def credit_amount(d):
