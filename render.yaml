@@ -19,6 +19,8 @@ services:
         sync: false
       - key: PAYSTACK_SECRET_KEY
         sync: false
+      - key: TRACK_ENABLED
+        sync: false
       - key: SUPPORT_EMAIL
         sync: false
       - key: SUPPORT_WHATSAPP

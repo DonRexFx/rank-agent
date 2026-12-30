@@ -22,6 +22,7 @@ app = Flask(__name__)
 
 ACCESS_CODE = os.environ.get("APP_PASSWORD", "")  # now the admin password
 SITE_URL = "https://citable-c64u.onrender.com"
+TRACK_ENABLED = os.environ.get("TRACK_ENABLED") == "1"  # set on Render when Track is ready
 MAX_RUNNING = 2            # concurrent jobs (free Gemini tier is rate limited)
 MAX_JOBS_PER_HOUR = 10     # per IP
 JOB_TTL = 60 * 60
@@ -143,7 +144,7 @@ def database_problem(e):
 
 @app.get("/")
 def index():
-    return render_template("index.html", brand=agent_core.BRAND)
+    return render_template("index.html", brand=agent_core.BRAND, track_enabled=TRACK_ENABLED)
 
 
 @app.get("/robots.txt")
@@ -200,6 +201,8 @@ def start():
                     raise ValueError("Describe the business: what it does and where")
                 url = norm_url(data["url"]) if (data.get("url") or "").strip() and mode == "research" else "(none yet)"
                 p = {"business": business, "url": url}
+            elif mode == "track" and not TRACK_ENABLED:
+                raise ValueError("Track is coming soon")
             elif mode == "track":
                 brand = (data.get("brand") or "").strip()[:100]
                 domain = (data.get("domain") or "").strip().lower().replace("https://", "").replace("http://", "").split("/")[0][:100]

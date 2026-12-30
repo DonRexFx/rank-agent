@@ -106,6 +106,10 @@
   textarea{min-height:110px;resize:vertical}
   input:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:1px}
   .hint a,footer a{color:var(--brand)}
+  .tabwrap{position:relative}
+  #soon{position:absolute;right:4px;top:calc(100% - 12px);z-index:5;background:var(--text);color:var(--bg);
+       font-size:.8rem;padding:6px 10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap}
+  #soon::before{content:"";position:absolute;bottom:100%;right:18px;border:6px solid transparent;border-bottom-color:var(--text)}
   .hint{color:var(--muted);font-size:.82rem;margin:4px 0 0}
   .primary{width:100%;margin-top:14px;min-height:48px;border:0;border-radius:12px;background:var(--brand);
        color:var(--brand-ink);font:inherit;font-weight:700}
@@ -139,7 +143,7 @@
   .bar i{display:block;height:10px;border-radius:6px;background:var(--code);overflow:hidden}
   .bar i s{display:block;height:100%;background:var(--brand)}
   @media print{
-    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,#auth,#acct,#about,footer{display:none!important}
+    body{background:#fff;color:#000;padding:0} .tabs,#form,#run,.row,.sub,h1,#auth,#acct,#about,#soon,footer{display:none!important}
     #out{border:0;padding:0} #report a{color:#000}
   }
   #about{margin-top:24px} #about h2{font-size:1.1rem;margin:1.4em 0 .4em} #about h3{font-size:1rem;margin:1em 0 .2em}
@@ -208,12 +212,15 @@
     <p class="status" id="c-msg" role="status"></p>
   </div>
 
+  <div class="tabwrap">
   <div class="tabs hidden" id="tabs" role="tablist" aria-label="Tools">
     <button role="tab" aria-selected="true" data-tab="launch">Launch</button>
     <button role="tab" aria-selected="false" data-tab="audit">Audit</button>
     <button role="tab" aria-selected="false" data-tab="research">Research</button>
     <button role="tab" aria-selected="false" data-tab="rewrite">Rewrite</button>
-    <button role="tab" aria-selected="false" data-tab="track">Track</button>
+    <button role="tab" aria-selected="false" data-tab="track"{% if not track_enabled %} data-soon="1" aria-describedby="soon"{% endif %}>Track</button>
+  </div>
+  <div id="soon" role="tooltip" class="hidden">Coming soon</div>
   </div>
 
   <form id="form" class="card hidden" novalidate>
@@ -391,8 +398,21 @@
   function leave() { location.reload(); }
   $("out-btn").addEventListener("click", function () { post("/api/logout").then(leave, leave); });
 
+  var soonTimer = null;
+  function soon(show) {
+    clearTimeout(soonTimer);
+    $("soon").classList.toggle("hidden", !show);
+    if (show) soonTimer = setTimeout(function () { soon(false); }, 2500);
+  }
   document.querySelectorAll(".tabs button").forEach(function (b) {
+    if (b.dataset.soon) {  // not open yet: show the small label and count real taps only, not hovers
+      b.addEventListener("mouseenter", function () { soon(true); });
+      b.addEventListener("mouseleave", function () { soon(false); });
+      b.addEventListener("click", function () { soon(true); post("/api/track-interest").catch(function () {}); });
+      return;
+    }
     b.addEventListener("click", function () {
+      soon(false);
       tab = b.dataset.tab;
       document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-selected", x === b); });
       document.querySelectorAll("[data-for]").forEach(function (d) { d.classList.toggle("hidden", d.dataset["for"] !== tab); });
