@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | Citable</title>
+<meta name="description" content="{{ title }} for Citable, a website audit and AI-search report tool.">
+<link rel="canonical" href="https://citable-c64u.onrender.com/{{ page }}">
+<style>
+  :root{color-scheme:light dark;--brand:#0f766e}
+  @media (prefers-color-scheme: dark){:root{--brand:#2dd4bf}}
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:16px}
+  h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:1.5em} a{color:var(--brand)}
+  nav a{display:inline-block;margin-right:14px;min-height:36px}
+</style>
+</head>
+<body>
+<nav><a href="/">&larr; Citable</a>{% for key, name in pages.items() %}<a href="/{{ key }}">{{ name }}</a>{% endfor %}</nav>
+<h1>{{ title }}</h1>
+<p><small>Last updated: {{ updated }}</small></p>
+
+{% if page == "terms" %}
+<p>Citable is a web tool that creates website audits, launch plans and page improvement suggestions. By creating an account or buying reports, you agree to these terms.</p>
+<h2>Your account</h2>
+<p>You must be 18 or older. Give a real email address, keep your password private, and do not create extra accounts to collect more free reports.</p>
+<h2>Reports and credits</h2>
+<p>A new account gets 3 free reports. One report uses one credit. Prices are shown before you pay, and payments are processed by Paystack. Credits belong to your account and cannot be transferred or exchanged for cash, except as set out in the <a href="/refunds">Refund Policy</a>.</p>
+<h2>AI-written content</h2>
+<p>Reports are written with the help of AI and may contain mistakes. Check every fact, and everything marked CONFIRM, before you publish it or send it to a client. Scores follow our own checklist and are not scores from Google. We do not guarantee any ranking, traffic, sales or mention by an AI assistant.</p>
+<h2>Fair use</h2>
+<p>Only check websites you are allowed to check. Do not attack, overload or try to break the service, resell access to it, or use it for unlawful or misleading content. We may suspend an account that does.</p>
+<p>You may use the reports you create for your own business or your clients.</p>
+<h2>Availability and liability</h2>
+<p>We may change the service or take it offline for maintenance. To the extent the law allows, our total liability is limited to what you paid us in the 12 months before the claim. Nothing here removes rights the law gives you.</p>
+<h2>Law and changes</h2>
+<p>These terms are governed by the laws of the Federal Republic of Nigeria. We may update them, and the date above will change when we do.</p>
+
+{% elif page == "privacy" %}
+<h2>What we collect</h2>
+<ul>
+<li>Your email, name, and WhatsApp number if you give one.</li>
+<li>Your password, stored only as a one-way scrambled value.</li>
+<li>A scrambled form of your internet (IP) address, to limit repeated sign-ups and abuse.</li>
+<li>Records of the reports you run (type and time), code requests, and payments (amount, reference and status). We do not receive or store your card details.</li>
+<li>The website addresses, business descriptions and questions you type in to get a report.</li>
+</ul>
+<h2>Why we use it</h2>
+<p>To run your account, create your reports, take payments, prevent abuse and answer you. We do not sell your data.</p>
+<h2>Who helps us run the service</h2>
+<ul>
+<li><b>Supabase</b> stores account, usage and payment records.</li>
+<li><b>Render</b> hosts the website.</li>
+<li><b>Google Gemini</b> writes the reports. It receives what you type in and text read from the website being checked. Google may use information sent to its free service to improve its products, so do not enter private or confidential information.</li>
+<li><b>Paystack</b> processes payments and receives your email and the amount.</li>
+</ul>
+<p>These companies may process data outside Nigeria. Pages also load two display scripts from the jsDelivr network.</p>
+<h2>How long we keep it</h2>
+<p>Finished reports are held on our server for about an hour and are not saved to your account, so download what you want to keep. Account records stay until you delete your account. You can do that under "My account". Payment records are kept after deletion for accounting, no longer linked to your account.</p>
+<h2>Cookies</h2>
+<p>We use one cookie to keep you signed in.</p>
+<h2>Your rights</h2>
+<p>Under the Nigeria Data Protection Act 2023 you can ask to see, correct or delete your data, or object to how it is used. <a href="/contact">Contact us</a>. You can also complain to the Nigeria Data Protection Commission.</p>
+
+{% elif page == "refunds" %}
+<h2>Failed reports</h2>
+<p>If a report fails, or is lost because our server restarted before you received it, the credit goes back to your account automatically. This can take a few minutes.</p>
+<h2>Unused paid reports</h2>
+<p>You can ask for a refund of unused paid reports within 7 days of buying them. We refund the price of the unused part of the pack.</p>
+<h2>Used reports</h2>
+<p>A report that was delivered to you is not refundable, unless it was clearly broken or unreadable. Tell us within 7 days and we will replace the credit or refund it.</p>
+<h2>Charged twice or not credited</h2>
+<p>If you paid and did not get your reports, or were charged twice, send us your payment reference. We will add the reports or refund you.</p>
+<h2>How to ask</h2>
+<p><a href="/contact">Contact us</a> with your account email and payment reference. Approved refunds go back through Paystack to the way you paid.</p>
+
+{% else %}
+<p>For help, refunds, password resets or data requests, reach us here:</p>
+<ul>
+{% if email %}<li>Email: <a href="mailto:{{ email }}">{{ email }}</a></li>{% endif %}
+{% if whatsapp %}<li>WhatsApp: <a href="https://wa.me/{{ whatsapp }}">+{{ whatsapp }}</a></li>{% endif %}
+{% if not email and not whatsapp %}<li>Log in and use "Request more" under "Get more reports" to send us a message.</li>{% endif %}
+</ul>
+<p>Include your account email. Never send us your password or card details.</p>
+{% endif %}
+</body>
+</html>

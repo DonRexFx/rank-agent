@@ -150,6 +150,17 @@ def fake_rpc(name, **a):
         if not row["refunded"]:
             row["refunded"] = True
             _match("accounts", {"id": row["account_id"]})[0]["credits"] += 1
+    if name == "track_usage":
+        row = TABLES["usage"][a["p_usage"] - 1]
+        if not row["refunded"]:
+            row["heartbeat"] = time.time() if a["p_running"] else None
+    if name == "reclaim_lost":
+        lost = [r for r in _match("usage", {"account_id": a["p_account"], "refunded": False})
+                if r.get("heartbeat") and r["heartbeat"] < time.time() - 180]
+        for r in lost:
+            r["refunded"], r["heartbeat"] = True, None
+            _match("accounts", {"id": r["account_id"]})[0]["credits"] += 1
+        return len(lost)
     if name == "complete_payment":
         for p in _match("payments", {"reference": a["p_reference"], "status": "pending", "amount_kobo": a["p_amount"]}):
             p["status"] = "paid"
@@ -236,6 +247,23 @@ agent_core.generate = fake_generate
 check("research job done", run(user, {"mode": "research", "business": "Bakery in Yaba, Lagos"})["status"] == "done")
 r = post(user, "/api/start", LAUNCH)
 check("no credits -> 402", r.status_code == 402 and credits(user) == 0)
+
+# ---- lost reports ----
+check("delivered reports are settled", not any(r.get("heartbeat") for r in TABLES["usage"] if not r["refunded"]))
+lost = client()
+post(lost, "/api/signup", {"email": "lost@test.io", "password": "password123"})
+jid = post(lost, "/api/start", LAUNCH).get_json()["id"]
+deadline = time.monotonic() + 20
+while webapp.JOBS[jid]["status"] == "running" and time.monotonic() < deadline:
+    pass
+check("undelivered report keeps its mark", TABLES["usage"][-1].get("heartbeat") and credits(lost) == 2)
+webapp.JOBS.clear()  # the server restarts
+TABLES["usage"][-1]["heartbeat"] -= 600
+check("lost report is refunded once", credits(lost) == 3 and credits(lost) == 3)
+for p in ("terms", "privacy", "refunds", "contact"):
+    check(f"/{p} page loads", get(lost, f"/{p}").status_code == 200)
+
+post(lost, "/api/account/delete", {"password": "password123"})
 
 # ---- payments ----
 import hashlib
